@@ -119,29 +119,63 @@
       overflow: hidden;
     }
 
-    /* Hero background image (oscurecido para resaltar el texto) */
-    .hero-bg {
+    /* Portada en capas: foto (cielo) → título → montaña recortada → sombra → grano → textos.
+       La foto y el recorte comparten tamaño y posición, así que siempre calzan. */
+    .hero-bg, .hero-fg {
       position: absolute;
       inset: 0;
-      background:
-        linear-gradient(to bottom, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.85) 100%),
-        url('assets/hero/hero.webp') center/cover no-repeat;
-      z-index: 0;
+      background: center/cover no-repeat;
+      filter: brightness(0.82) saturate(0.95);
+    }
+    .hero-bg { background-image: url('assets/hero/medellin.webp'); z-index: 0; }
+    .hero-fg { background-image: url('assets/hero/medellin-montana.webp'); z-index: 2; pointer-events: none; }
+    .hero-shade {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background: linear-gradient(to bottom,
+        rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%,
+        rgba(0,0,0,0) 48%, rgba(0,0,0,0.55) 72%, rgba(0,0,0,0.92) 100%);
     }
     .hero-grain {
       position: absolute;
       inset: 0;
-      opacity: 0.04;
+      z-index: 4;
+      opacity: 0.09;
+      mix-blend-mode: overlay;
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
       pointer-events: none;
     }
 
+    /* Título detrás de la montaña (lo ubica el script según la línea de la montaña) */
+    .hero-depth {
+      position: absolute;
+      left: 0; right: 0;
+      top: 38%;
+      z-index: 1;
+      text-align: center;
+      padding: 0 1rem;
+      will-change: transform;
+    }
+    .hero-depth .hero-eyebrow { margin-bottom: 1.2rem; text-shadow: 0 1px 12px rgba(0,0,0,0.35); }
+    .hero-depth h1.hero-title {
+      font-size: clamp(4.2rem, 17vw, 16rem);
+      line-height: 0.82;
+      color: #fff;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
     .hero-content {
-      position: relative;
-      z-index: 2;
+      position: absolute;
+      left: 0; right: 0;
+      bottom: 13vh;
+      z-index: 5;
       text-align: center;
       padding: 0 2rem;
     }
+    .hero-content .hero-sub { margin-top: 0; opacity: 0.85; }
 
     .hero-eyebrow {
       font-size: 0.75rem;
@@ -200,7 +234,7 @@
       bottom: 2.5rem;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 2;
+      z-index: 5;
       font-size: 0.7rem;
       letter-spacing: 0.3em;
       text-transform: uppercase;
@@ -1091,10 +1125,14 @@
 <!-- HERO -->
 <section id="hero">
   <div class="hero-bg"></div>
+  <div class="hero-depth" id="heroDepth">
+    <div class="hero-eyebrow">Producción audiovisual estratégica · Medellín</div>
+    <h1 class="hero-title" id="heroTitle">TEO VISUALS</h1>
+  </div>
+  <div class="hero-fg"></div>
+  <div class="hero-shade"></div>
   <div class="hero-grain"></div>
   <div class="hero-content">
-    <div class="hero-eyebrow">Producción audiovisual estratégica · Medellín</div>
-    <h1 class="hero-title">TEO VISUALS</h1>
     <p class="hero-sub">
       Videos estratégicos para empresas que quieren comunicar mejor, verse más profesionales y vender más.
     </p>
@@ -1251,6 +1289,46 @@
     document.body.style.overflow = '';
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && hpLb.classList.contains('open')) hpLb.click(); });
+
+  /* ── Portada en capas: el título se asienta detrás de la montaña ── */
+  (function(){
+    const hero = document.getElementById('hero');
+    const depth = document.getElementById('heroDepth');
+    const title = document.getElementById('heroTitle');
+    if (!hero || !depth || !title) return;
+    const IW = 2560, IH = 1707; // tamaño de medellin.webp
+    // Línea de la montaña (fracción de la altura de la foto), 65 muestras de izquierda a derecha
+    const RIDGE = [.402,.406,.410,.412,.414,.415,.417,.421,.428,.426,.438,.440,.439,.439,.436,.438,.438,.439,.439,.437,.439,.436,.434,.436,.440,.443,.441,.440,.443,.443,.442,.443,.443,.439,.437,.430,.428,.428,.428,.423,.417,.410,.406,.406,.403,.402,.397,.392,.388,.388,.386,.384,.382,.385,.390,.393,.396,.397,.402,.402,.407,.414,.416,.412,.409];
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function place(){
+      const W = hero.clientWidth, H = hero.clientHeight;
+      const s = Math.max(W / IW, H / IH);
+      const iw = IW * s, ih = IH * s, ox = (W - iw) / 2, oy = (H - ih) / 2;
+      const r = title.getBoundingClientRect(), hr = hero.getBoundingClientRect();
+      const x0 = r.left - hr.left, x1 = r.right - hr.left;
+      // promedio de la línea de la montaña bajo el título
+      let sum = 0, n = 0;
+      for (let x = x0; x <= x1; x += 8) {
+        const u = Math.min(Math.max((x - ox) / iw, 0), 1) * (RIDGE.length - 1);
+        const i = Math.floor(u), f = u - i;
+        sum += RIDGE[i] * (1 - f) + RIDGE[Math.min(i + 1, RIDGE.length - 1)] * f; n++;
+      }
+      const ridgeY = oy + (sum / n) * ih;
+      const fs = parseFloat(getComputedStyle(title).fontSize);
+      // el pie de las letras queda un poco por debajo de la montaña
+      const titleBottomInDepth = title.offsetTop + title.offsetHeight;
+      depth.style.top = (ridgeY + fs * 0.07 - titleBottomInDepth) + 'px';
+    }
+    function parallax(){
+      if (reduce) return;
+      const y = Math.min(window.scrollY, hero.clientHeight);
+      depth.style.transform = 'translate3d(0,' + (y * 0.35) + 'px,0)'; // se hunde detrás de la montaña al bajar
+    }
+    place(); parallax();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', parallax, { passive: true });
+    if (document.fonts) document.fonts.ready.then(place);
+  })();
 
 </script>
 </body>
